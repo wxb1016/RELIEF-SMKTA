@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sistem Auto Guru Relief - Hari Semasa</title>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<style>
+  * { box-sizing: border-box; font-family: 'Segoe UI', Arial, sans-serif; }
+  body { margin: 0; padding: 20px; background: #f0f4f8; color: #1e293b; }
+  h1 { color: #1e40af; font-size: 1.4rem; }
+  .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 14px;
+          box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  button { padding: 9px 15px; border: none; border-radius: 8px; cursor: pointer;
+           font-weight: 600; font-size: .88rem; transition: .2s; }
+  .btn-primary { background: #2563eb; color: #fff; }
+  .btn-primary:hover { background: #1d4ed8; }
+  .btn-warn { background: #f59e0b; color: #fff; }
+  .btn-warn:hover { background: #d97706; }
+  .btn-success { background: #16a34a; color: #fff; }
+  .btn-success:hover { background: #15803d; }
+  .btn-gray { background: #64748b; color: #fff; }
+  .btn-gray:hover { background: #475569; }
+  select.day-select { padding: 8px 12px; border: 2px solid #2563eb; border-radius: 8px;
+                      font-weight: 600; font-size: .9rem; background: #eff6ff; color: #1e40af; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: .85rem; }
+  th, td { border: 1px solid #cbd5e1; padding: 7px 5px; text-align: center; }
+  th { background: #1e40af; color: #fff; position: sticky; top: 0; }
+  tr:nth-child(even) { background: #f8fafc; }
+  .absent { background: #fee2e2 !important; font-weight: 600; }
+  select { padding: 5px; border: 1px solid #94a3b8; border-radius: 6px; font-size: .82rem; width: 100%; }
+  .status { padding: 10px; border-radius: 8px; margin-top: 10px; font-size: .88rem; }
+  .status.ok { background: #dcfce7; color: #166534; }
+  .status.err { background: #fee2e2; color: #991b1b; }
+  .hint { font-size: .8rem; color: #64748b; margin-top: 8px; line-height: 1.5; }
+  #tableWrap { overflow-x: auto; max-height: 58vh; overflow-y: auto; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 12px;
+           font-size: .75rem; background: #dbeafe; color: #1e40af; }
+  .tag { display:inline-block; padding:1px 6px; border-radius:4px; background:#e0e7ff; color:#3730a3; font-size:.73rem; font-weight:600; }
+  #teacherChecklist label { display:flex; align-items:center; gap:5px; background:#f8fafc;
+    padding:5px 9px; border-radius:6px; border:1px solid #cbd5e1; font-size:.82rem; cursor:pointer; }
+</style>
+</head>
+<body>
+
+<h1>📚 Sistem Auto Guru Relief (Hari Semasa)</h1>
+
+<div class="card">
+  <div class="toolbar">
+    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" />
+    <label style="font-weight:600;font-size:.9rem;">Hari Semasa:</label>
+    <select id="daySelect" class="day-select">
+      <option value="Isnin">Isnin</option>
+      <option value="Selasa">Selasa</option>
+      <option value="Rabu">Rabu</option>
+      <option value="Khamis">Khamis</option>
+      <option value="Jumaat">Jumaat</option>
+    </select>
+    <button class="btn-primary" id="btnProses">⚙️ Proses Jadual</button>
+    <button class="btn-warn" id="btnRefresh">🔄 Refresh Auto</button>
+    <button class="btn-success" id="btnExport">💾 Export Relief</button>
+  </div>
+  <div class="hint">
+    1. Import fail <b>JW INDUK</b> anda.<br>
+    2. Pilih <b>Hari Semasa</b> (contoh: Rabu).<br>
+    3. Tanda guru <b>Tidak Hadir</b> pada senarai checkbox di bawah.<br>
+    4. Tekan <b>Refresh Auto</b> untuk cadangkan guru relief bagi <b>hari semasa sahaja</b>.
+  </div>
+  <div id="status" class="status ok" style="display:none;"></div>
+</div>
+
+<div class="card" id="absentPanel" style="display:none;">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+    <h3 style="margin:0;">👤 Tanda Guru Tidak Hadir <span id="absentCount" class="badge">0</span></h3>
+    <button class="btn-gray" id="btnClearAbsent" style="padding:6px 12px;font-size:.82rem;">Kosongkan</button>
+  </div>
+  <div id="teacherChecklist" style="display:flex; flex-wrap:wrap; gap:6px; margin-top:10px;"></div>
+</div>
+
+<div class="card">
+  <div style="display:flex; justify-content:space-between; align-items:center;">
+    <h3 style="margin:0;">Senarai Cadangan Guru Relief (<span id="currentDayLabel">-</span>)</h3>
+    <span class="badge" id="countBadge">0 rekod</span>
+  </div>
+  <div id="tableWrap">
+    <table id="reliefTable">
+      <thead>
+        <tr>
+          <th>No</th><th>Hari</th><th>Waktu</th><th>Kelas/Subjek</th>
+          <th>Kod</th><th>Guru Tak Hadir</th><th>Guru Relief</th><th>Status</th><th>Tindakan</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+let allTeachers = [];
+let dayPeriods = {};
+let absentSet = new Set();
+let reliefRows = [];
+
+function showStatus(msg, ok=true) {
+  const el = $('status');
+  el.textContent = msg;
+  el.className = 'status ' + (ok ? 'ok' : 'err');
+  el.style.display = 'block';
+}
+
+function cleanStr(s) {
+  return String(s || '')
+    .replace(/_x000D_/gi, ' ')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isTimeCell(val) {
+  const s = cleanStr(val);
+  return /\b\d{1,2}:\d{2}\b/.test(s) || /\b(AM|PM)\b/i.test(s);
+}
+
+function extractSubject(str) {
+  const s = cleanStr(str).toUpperCase();
+  if (!s || s === 'X' || s.includes('TIDAK HADIR') || s.includes('REHAT')) return '';
+  const m = s.match(/^([A-Z]+(?:\s?KOMP)?)/);
+  return m ? m[1].trim() : s;
+}
+
+$('fileInput').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = evt => {
+    try {
+      const wb = XLSX.read(evt.target.result, { type: 'array' });
+      allTeachers = [];
+      dayPeriods = {};
+      absentSet = new Set();
+      const teacherMap = {};
+
+      wb.SheetNames.forEach(sheetName => {
+        const ws = wb.Sheets[sheetName];
+        const raw = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+        if (!raw || raw.length < 5) return;
+
+        let timeRowIdx = -1;
+        for (let i = 0; i < Math.min(raw.length, 20); i++) {
+          const row = raw[i];
+          if (row && row.some(isTimeCell)) {
+            timeRowIdx = i;
+            break;
+          }
+        }
+        if (timeRowIdx === -1) return;
+
+        const timeRow = raw[timeRowIdx];
+        const periods = [];
+        for (let c = 2; c < timeRow.length; c++) {
+          if (isTimeCell(timeRow[c])) {
+            periods.push({ col: c, num: c - 1, time: cleanStr(timeRow[c]) });
+          }
+        }
+        if (!periods.length) return;
+
+        let hari = sheetName;
+        for (let i = 0; i < timeRowIdx; i++) {
+          const txt = raw[i].map(x => cleanStr(x)).join(' ');
+          const m = txt.match(/HARI\s*:\s*([A-Za-z]+)/i);
+          if (m) { hari = m[1]; break; }
+        }
+        dayPeriods[hari] = periods;
+
+        for (let r = timeRowIdx + 1; r < raw.length; r++) {
+          const row = raw[r];
+          if (!row || row.length < 2) continue;
+          const bil = cleanStr(row[0]);
+          const nama = cleanStr(row[1] || row[2]);
+          if (!nama || nama.toUpperCase().includes('NAMA') || nama.length < 3) continue;
+          if (!(/^\d+$/.test(bil) || nama.split(' ').length >= 2)) continue;
+
+          if (!teacherMap[nama]) teacherMap[nama] = {};
+          periods.forEach(p => {
+            const cellVal = cleanStr(row[p.col]);
+            teacherMap[nama][`${hari}-${p.num}`] = cellVal;
+            if (cellVal.toUpperCase() === 'X' || cellVal.toUpperCase().includes('TIDAK HADIR')) {
+              absentSet.add(nama);
+            }
+          });
+        }
+      });
+
+      allTeachers = Object.keys(teacherMap).sort().map(nama => ({
+        nama,
+        periods: teacherMap[nama]
+      }));
+
+      if (!allTeachers.length) {
+        showStatus('❌ Tiada nama guru dijumpai. Pastikan format Jadual Induk.', false);
+        return;
+      }
+
+      const dayNames = Object.keys(dayPeriods).join(', ');
+      showStatus(`✅ Berjaya baca ${allTeachers.length} guru, hari: ${dayNames}.`, true);
+      buildChecklist();
+      autoSusun();
+
+    } catch (err) {
+      showStatus('❌ Gagal baca fail: ' + err.message, false);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+});
+
+function buildChecklist() {
+  const panel = $('absentPanel');
+  const wrap = $('teacherChecklist');
+  wrap.innerHTML = '';
+  panel.style.display = 'block';
+
+  allTeachers.forEach(t => {
+    const label = document.createElement('label');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = absentSet.has(t.nama);
+    cb.addEventListener('change', () => {
+      if (cb.checked) absentSet.add(t.nama);
+      else absentSet.delete(t.nama);
+      updateAbsentCount();
+    });
+    label.appendChild(cb);
+    label.appendChild(document.createTextNode(t.nama));
+    wrap.appendChild(label);
+  });
+  updateAbsentCount();
+}
+
+function updateAbsentCount() {
+  $('absentCount').textContent = absentSet.size;
+}
+
+$('btnClearAbsent').addEventListener('click', () => {
+  absentSet.clear();
+  buildChecklist();
+  showStatus('Senarai guru tidak hadir dikosongkan.', true);
+});
+
+// ======= PERUBAHAN UTAMA: hanya hari semasa =======
+function autoSusun() {
+  reliefRows = [];
+  const hariSemasa = $('daySelect').value;
+  $('currentDayLabel').textContent = hariSemasa;
+  const reliefCount = {};
+
+  allTeachers.forEach(guruAbsen => {
+    if (!absentSet.has(guruAbsen.nama)) return;
+
+    // Hanya proses waktu bagi hari semasa
+    (dayPeriods[hariSemasa] || []).forEach(p => {
+      const key = `${hariSemasa}-${p.num}`;
+      const kelasSubjek = guruAbsen.periods[key];
+      if (!kelasSubjek) return;
+
+      const subjekCode = extractSubject(kelasSubjek);
+      if (!subjekCode) return;
+
+      const waktu = `W${p.num} (${p.time})`;
+
+      const calon = allTeachers.filter(t => {
+        if (t.nama === guruAbsen.nama) return false;
+        if (absentSet.has(t.nama)) return false;
+        const current = t.periods[key];
+        if (current && current.trim() !== '') return false;
+        return Object.values(t.periods).some(val =>
+          extractSubject(val) === subjekCode
+        );
+      });
+
+      let dipilih = '';
+      let status = 'Tiada Calon';
+
+      if (calon.length) {
+        calon.sort((a, b) => (reliefCount[a.nama] || 0) - (reliefCount[b.nama] || 0));
+        dipilih = calon[0].nama;
+        reliefCount[dipilih] = (reliefCount[dipilih] || 0) + 1;
+        status = 'Auto (Subjek Sama)';
+      } else {
+        const anyFree = allTeachers.filter(t =>
+          t.nama !== guruAbsen.nama &&
+          !absentSet.has(t.nama) &&
+          (!t.periods[key] || t.periods[key].trim() === '')
+        );
+        if (anyFree.length) {
+          anyFree.sort((a, b) => (reliefCount[a.nama] || 0) - (reliefCount[b.nama] || 0));
+          dipilih = anyFree[0].nama;
+          reliefCount[dipilih] = (reliefCount[dipilih] || 0) + 1;
+          status = 'Auto (Guru Kosong)';
+        }
+      }
+
+      reliefRows.push({
+        hari: hariSemasa,
+        waktu,
+        kelasSubjek,
+        subjek: subjekCode,
+        guruTakHadir: guruAbsen.nama,
+        guruRelief: dipilih,
+        status
+      });
+    });
+  });
+
+  renderTable();
+}
+
+function renderTable() {
+  const tbody = document.querySelector('#reliefTable tbody');
+  tbody.innerHTML = '';
+
+  if (!reliefRows.length) {
+    tbody.innerHTML = `<tr><td colspan="9" style="padding:20px;color:#64748b;">
+      Tiada kelas perlu relief untuk hari <b>${$('daySelect').value}</b>.</td></tr>`;
+    $('countBadge').textContent = '0 rekod';
+    return;
+  }
+
+  reliefRows.forEach((r, i) => {
+    const tr = document.createElement('tr');
+    if (!r.guruRelief) tr.classList.add('absent');
+    tr.innerHTML = `
+      <td>${i + 1}</td>
+      <td>${r.hari}</td>
+      <td>${r.waktu}</td>
+      <td>${r.kelasSubjek}</td>
+      <td><span class="tag">${r.subjek}</span></td>
+      <td>${r.guruTakHadir}</td>
+      <td class="relief-cell">${r.guruRelief || '<i style="color:#dc2626;">—</i>'}</td>
+      <td>${r.status}</td>
+      <td><button class="btn-warn" onclick="editRow(${i})">✏️ Edit</button></td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  $('countBadge').textContent = reliefRows.length + ' rekod';
+}
+
+function editRow(index) {
+  const r = reliefRows[index];
+  const tr = document.querySelectorAll('#reliefTable tbody tr')[index];
+  const cell = tr.querySelector('.relief-cell');
+  const options = allTeachers
+    .filter(t => !absentSet.has(t.nama))
+    .map(t => `<option value="${t.nama}" ${t.nama === r.guruRelief ? 'selected' : ''}>${t.nama}</option>`)
+    .join('');
+  cell.innerHTML = `
+    <select id="sel-${index}">${options}</select>
+    <button class="btn-success" style="margin-top:4px;width:100%;padding:4px;"
+      onclick="saveEdit(${index})">💾</button>
+  `;
+}
+
+function saveEdit(index) {
+  const val = document.getElementById('sel-' + index).value;
+  reliefRows[index].guruRelief = val;
+  reliefRows[index].status = 'Manual';
+  renderTable();
+}
+
+// Tukar hari semasa → terus kira semula
+$('daySelect').addEventListener('change', () => {
+  if (allTeachers.length) autoSusun();
+});
+
+$('btnRefresh').addEventListener('click', () => {
+  if (!allTeachers.length) { showStatus('⚠️ Sila import fail Excel dahulu.', false); return; }
+  autoSusun();
+  showStatus('🔄 Cadangan relief dikira semula untuk hari ' + $('daySelect').value + '.', true);
+});
+
+$('btnProses').addEventListener('click', () => {
+  if (!allTeachers.length) { showStatus('⚠️ Sila import fail Excel dahulu.', false); return; }
+  autoSusun();
+  showStatus('⚙️ Selesai diproses untuk hari ' + $('daySelect').value + '.', true);
+});
+
+$('btnExport').addEventListener('click', () => {
+  if (!reliefRows.length) { showStatus('⚠️ Tiada data untuk diexport.', false); return; }
+  const wsData = reliefRows.map((r, i) => ({
+    No: i + 1,
+    Hari: r.hari,
+    Waktu: r.waktu,
+    'Kelas/Subjek': r.kelasSubjek,
+    Kod: r.subjek,
+    'Guru Tak Hadir': r.guruTakHadir,
+    'Guru Relief': r.guruRelief,
+    Status: r.status
+  }));
+  const ws = XLSX.utils.json_to_sheet(wsData);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Relief_' + $('daySelect').value);
+  XLSX.writeFile(wb, 'Jadual_Relief_' + $('daySelect').value + '_' + new Date().toISOString().slice(0,10) + '.xlsx');
+  showStatus('💾 Fail berjaya diexport.', true);
+});
+</script>
+</body>
+</html>
